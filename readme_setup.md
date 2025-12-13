@@ -1,62 +1,88 @@
-# AI Saver Energy - Django Backend
+# AI Saver Energy - Backend
 
-Complete Django backend with Firebase integration for the AI Saver Energy project.
+Django backend for the AI Saver Energy project with Firebase integration.
 
 ## Project Structure
 
 ```
-ai_saver_energy/
-├── ai_saver_energy/           # Main project folder
-│   ├── settings.py            # Django settings
-│   ├── urls.py               # Main URL configuration
-│   └── wsgi.py
-├── energy_api/               # Main API app
-│   ├── firebase_config.py    # Firebase initialization
-│   ├── synthetic_data.py     # Data generation logic
-│   ├── command_processor.py  # Command listener
-│   ├── views.py             # API endpoints
-│   ├── urls.py              # API URL routes
-│   └── management/          # Django commands
-│       └── commands/
-│           ├── run_data_generator.py
-│           └── start_command_listener.py
-├── serviceAccountKey.json    # Firebase credentials (DO NOT COMMIT!)
+ai-saver-energy-backend/
+├── ai_saver_energy/          # Main Django project
+│   ├── __init__.py
+│   ├── settings.py           # Project settings
+│   ├── urls.py              # Main URL configuration
+│   ├── wsgi.py              # WSGI configuration
+│   └── asgi.py              # ASGI configuration
+├── core/                     # Core application
+│   ├── management/
+│   │   └── commands/
+│   │       ├── generate_synthetic_data.py
+│   │       └── listen_device_commands.py
+│   ├── __init__.py
+│   ├── apps.py
+│   ├── admin.py
+│   ├── models.py
+│   ├── views.py             # API views
+│   ├── urls.py              # API URL configuration
+│   ├── firebase_config.py   # Firebase initialization
+│   ├── ai_logic.py          # AI recommendation logic
+│   └── tests.py
+├── config/                   # Configuration files (gitignored)
+│   └── serviceAccountKey.json
+├── manage.py
 ├── requirements.txt
-└── manage.py
+├── .env.example
+├── .gitignore
+└── README.md
 ```
 
 ## Setup Instructions
 
 ### 1. Prerequisites
-- Python 3.8+
-- Firebase project created
-- `serviceAccountKey.json` downloaded from Firebase
+
+- Python 3.8 or higher
+- pip
+- Firebase project with Firestore enabled
 
 ### 2. Installation
 
 ```bash
+# Clone the repository
+git clone <repository-url>
+cd ai-saver-energy-backend
+
 # Create virtual environment
 python -m venv venv
 
 # Activate virtual environment
 # On Windows:
 venv\Scripts\activate
-# On Mac/Linux:
+# On macOS/Linux:
 source venv/bin/activate
 
 # Install dependencies
 pip install -r requirements.txt
 ```
 
-### 3. Firebase Setup
+### 3. Firebase Configuration
 
-1. Go to Firebase Console → Project Settings
-2. Navigate to Service Accounts tab
+1. Go to your Firebase Console
+2. Navigate to Project Settings → Service Accounts
 3. Click "Generate New Private Key"
-4. Save as `serviceAccountKey.json` in project root
-5. **IMPORTANT**: Add to `.gitignore` to keep it secure!
+4. Save the JSON file as `serviceAccountKey.json`
+5. Create a `config/` directory in the project root
+6. Move `serviceAccountKey.json` to `config/serviceAccountKey.json`
 
-### 4. Django Configuration
+### 4. Environment Configuration
+
+```bash
+# Copy the example environment file
+cp .env.example .env
+
+# Edit .env with your settings
+# Update FIREBASE_CRED_PATH if needed
+```
+
+### 5. Database Setup
 
 ```bash
 # Run migrations
@@ -64,279 +90,206 @@ python manage.py migrate
 
 # Create superuser (optional)
 python manage.py createsuperuser
-
-# Initialize device states in Firebase
-python manage.py shell
->>> from energy_api.synthetic_data import initialize_device_states
->>> initialize_device_states()
->>> exit()
 ```
 
-### 5. Running the Backend
+### 6. Run the Development Server
 
-**Option A: Run everything manually in separate terminals**
-
-Terminal 1 - Django Server:
 ```bash
 python manage.py runserver
 ```
 
-Terminal 2 - Data Generator:
+The API will be available at `http://localhost:8000/api/`
+
+## Running Background Services
+
+### Generate Synthetic Data
+
+To continuously generate synthetic energy consumption data:
+
 ```bash
-python manage.py run_data_generator --interval 10
+python manage.py generate_synthetic_data
 ```
 
-Terminal 3 - Command Listener (optional):
+Options:
+- `--interval 10`: Set generation interval in seconds (default: 10)
+- `--once`: Generate data once and exit
+
+### Listen for Device Commands
+
+To listen for device control commands from Firebase:
+
 ```bash
-python manage.py start_command_listener
+python manage.py listen_device_commands
 ```
 
-**Option B: Quick test without background processes**
-
-Just run the Django server and use the API endpoints to manually trigger data generation.
+This will continuously monitor the `device_commands` collection and update device states.
 
 ## API Endpoints
 
-### 1. Initialize Devices
-```http
-POST http://localhost:8000/api/initialize-devices/
-```
+### Health Check
+- **GET** `/api/health/`
+- Returns server status
 
-### 2. Generate Synthetic Data (Manual)
-```http
-POST http://localhost:8000/api/generate-data/
-```
-
-### 3. Control Device
-```http
-POST http://localhost:8000/api/device-control/
-Content-Type: application/json
-
-{
-  "appliance_id": "AC_001",
-  "command": "on",
-  "temperature": 24,
-  "fan_speed": "medium"
-}
-```
-
-### 4. Get Device States
-```http
-GET http://localhost:8000/api/device-states/
-```
-
-Response:
-```json
-{
-  "AC_001": {
-    "status": "on",
+### Device Control
+- **POST** `/api/device-control/`
+- Body: 
+  ```json
+  {
+    "appliance_id": "AC_001",
+    "command": "on",
+    "source": "UnityApp",
     "temperature": 24,
-    "fan_speed": "medium",
-    "last_updated": "..."
-  },
-  "Light_001": {
-    "status": "off",
-    "last_updated": "..."
+    "fan_speed": "medium"
   }
-}
-```
+  ```
 
-### 5. Get Energy Readings
-```http
-GET http://localhost:8000/api/energy-readings/?limit=50
-GET http://localhost:8000/api/energy-readings/?appliance_id=AC_001&limit=20
-```
+### Device States
+- **GET** `/api/device-states/`
+- Get all device states
+- **GET** `/api/device-states/<device_id>/`
+- Get specific device state
 
-### 6. Get AI Recommendations
-```http
-GET http://localhost:8000/api/ai-recommendations/
-```
+### Energy Readings
+- **GET** `/api/energy-readings/`
+- Query parameters:
+  - `appliance_id`: Filter by appliance
+  - `limit`: Number of records (default: 100)
+  - `hours`: Get readings from last N hours
 
-Response:
-```json
-{
-  "timestamp": "2024-01-15T10:30:00",
-  "recommendations": [
-    {
-      "timestamp": "2024-01-15T10:30:00",
-      "appliance_id": "AC_001",
-      "text": "Living Room AC has been running for an extended period...",
-      "action_suggestion": "AdjustTemperature",
-      "priority": "medium",
-      "potential_savings_watts": 350
-    }
-  ]
-}
-```
+### AI Recommendations
+- **GET** `/api/ai-recommendations/`
+- Returns AI-generated energy saving recommendations
 
-## Firebase Collections Structure
+## Firebase Collections
 
 ### energy_readings
+Stores energy consumption data:
 ```json
 {
-  "timestamp": "2024-01-15T10:30:00",
+  "timestamp": "2024-12-07T10:30:00Z",
   "appliance_id": "AC_001",
-  "power_watts": 1450.50,
+  "power_watts": 1500,
   "status": "on",
   "room": "LivingRoom",
-  "appliance_name": "Living Room AC"
+  "type": "air_conditioner"
 }
 ```
 
-### device_states (Document ID = appliance_id)
+### device_states
+Stores current device states:
 ```json
 {
   "status": "on",
   "temperature": 24,
   "fan_speed": "medium",
-  "last_updated": "2024-01-15T10:30:00",
-  "appliance_name": "Living Room AC",
-  "room": "LivingRoom"
+  "last_updated": "2024-12-07T10:30:00Z",
+  "room": "LivingRoom",
+  "type": "air_conditioner"
 }
 ```
 
-### device_commands (Used by Flutter/Unity)
+### device_commands
+Receives control commands:
 ```json
 {
-  "timestamp": "2024-01-15T10:30:00",
+  "timestamp": "2024-12-07T10:30:00Z",
   "appliance_id": "AC_001",
   "command": "on",
-  "source": "UnityApp",
-  "temperature": 24,
-  "fan_speed": "medium"
+  "source": "UnityApp"
 }
 ```
 
-## Appliances Configuration
-
-The system comes with these pre-configured appliances:
-- **AC_001**: Living Room AC (1000-2500W)
-- **AC_002**: Bedroom AC (800-2000W)
-- **Light_001**: Living Room Light (50-150W)
-- **Light_002**: Bedroom Light (40-100W)
-- **Light_003**: Kitchen Light (60-120W)
-- **Fridge_001**: Kitchen Fridge (80-180W)
-- **TV_001**: Living Room TV (100-300W)
-- **Washer_001**: Washing Machine (500-1500W)
-
-To add more appliances, edit `APPLIANCES` dictionary in `energy_api/synthetic_data.py`.
-
-## Integration with Flutter/Unity
-
-### For Unity/Flutter to control devices:
-
-**Option 1**: Write to `device_commands` collection (if listener is running)
-**Option 2**: Call the REST API endpoint `/api/device-control/`
-
-### For Unity/Flutter to read device states:
-
-Listen to the `device_states` collection in Firebase. Updates happen in real-time.
-
-### For Unity/Flutter to get recommendations:
-
-Call `/api/ai-recommendations/` endpoint periodically.
-
-## AI Integration Notes
-
-The current AI recommendation system is a **placeholder**. To integrate real AI models:
-
-1. Place your trained models (`.pkl` files) in `energy_api/models/`
-2. Load models when the server starts in `views.py`
-3. Replace the `generate_recommendations()` method in `AIRecommendationsView`
-4. Import and use AI functions provided by AI/ML specialist
-
-Example:
-```python
-# In views.py
-import joblib
-
-# Load at startup
-anomaly_detector = joblib.load('energy_api/models/anomaly_detector_ac.pkl')
-
-# Use in generate_recommendations()
-predictions = anomaly_detector.predict(processed_data)
+### ai_recommendations
+Stores AI recommendations:
+```json
+{
+  "timestamp": "2024-12-07T10:30:00Z",
+  "appliance_id": "AC_001",
+  "text": "AC running too long. Consider turning off.",
+  "action_suggestion": "TurnOff",
+  "priority": "high"
+}
 ```
 
-## Security Considerations
+## Testing
 
-### For Development:
-- `ALLOWED_HOSTS = ['*']` and `CORS_ALLOW_ALL_ORIGINS = True` are enabled
-- These are **NOT secure** for production!
+```bash
+# Run all tests
+python manage.py test
 
-### For Production:
-1. Set `DEBUG = False`
-2. Configure proper `ALLOWED_HOSTS`
-3. Configure CORS properly:
-```python
-CORS_ALLOWED_ORIGINS = [
-    "https://your-flutter-app.com",
-    "https://your-unity-app.com",
-]
+# Run specific test
+python manage.py test core.tests.HealthCheckTestCase
 ```
-4. Enable HTTPS
-5. Use environment variables for secrets
-6. Implement proper authentication (Token/JWT)
-7. Set up Firebase security rules
 
 ## Deployment
 
-### Deploy to Google Cloud Platform:
+### Production Settings
 
-```bash
-# Install Google Cloud SDK, then:
-gcloud init
-gcloud app deploy
-```
+1. Set `DEBUG=False` in `.env`
+2. Update `ALLOWED_HOSTS` with your domain
+3. Use a production database (PostgreSQL recommended)
+4. Set up proper CORS origins
+5. Use environment variables for all sensitive data
+6. Enable HTTPS
 
-### Deploy to Heroku:
+### Deployment Platforms
 
-```bash
-# Install Heroku CLI, then:
-heroku create your-app-name
-git push heroku main
-```
+- **Google Cloud Platform**: App Engine or Cloud Run
+- **AWS**: Elastic Beanstalk or EC2
+- **Heroku**: Simple deployment with Heroku CLI
 
-### Environment Variables for Production:
+## Security Considerations
 
-Create `.env` file:
-```
-SECRET_KEY=your-secret-key
-DEBUG=False
-FIREBASE_CRED_PATH=/path/to/serviceAccountKey.json
-```
+1. **Never commit** `serviceAccountKey.json` to version control
+2. Keep `.env` file secure and out of version control
+3. Use strong `SECRET_KEY` in production
+4. Enable HTTPS in production
+5. Configure proper CORS origins
+6. Implement rate limiting for APIs
+7. Add authentication for production use
+
+## Integration with Other Components
+
+### Unity/Flutter Integration
+
+1. Unity/Flutter writes commands to `device_commands` collection
+2. Unity/Flutter listens to `device_states` collection for updates
+3. Unity/Flutter can call API endpoints for real-time data
+
+### AI/ML Specialist Integration
+
+1. Share `serviceAccountKey.json` securely
+2. AI specialist enhances `core/ai_logic.py`
+3. Place trained models in `core/ml_models/` directory
+4. Update `ai_logic.py` to load and use models
 
 ## Troubleshooting
 
-### Firebase not initialized
-- Check `serviceAccountKey.json` exists and path is correct
-- Verify Firebase Admin SDK is installed
-- Check Firebase project settings
+### Firebase Connection Issues
+- Verify `serviceAccountKey.json` path is correct
+- Check Firebase project permissions
+- Ensure Firestore is enabled in Firebase Console
 
-### Data not generating
-- Ensure device states are initialized: `POST /api/initialize-devices/`
-- Check Firebase permissions
-- Run data generator manually: `POST /api/generate-data/`
+### Import Errors
+- Ensure virtual environment is activated
+- Run `pip install -r requirements.txt`
 
-### Command listener not working
-- Verify Firebase listener is running
-- Check Firebase database rules allow read/write
-- Monitor console for error messages
+### Port Already in Use
+```bash
+python manage.py runserver 8001
+```
+
+## Contributing
+
+1. Create a feature branch
+2. Make your changes
+3. Write tests
+4. Submit a pull request
+
+## License
+
+[Your License Here]
 
 ## Support
 
-For issues or questions:
-1. Check Firebase Console for data
-2. Check Django console for error logs
-3. Test API endpoints with Postman/curl
-4. Verify `serviceAccountKey.json` permissions
-
-## Next Steps
-
-1. ✅ Set up Firebase project
-2. ✅ Install dependencies
-3. ✅ Add serviceAccountKey.json
-4. ✅ Initialize device states
-5. ✅ Test API endpoints
-6. 🔄 Integrate with Flutter/Unity
-7. 🔄 Integrate real AI models
-8. 🔄 Deploy to production
+For issues and questions, please contact the development team.
