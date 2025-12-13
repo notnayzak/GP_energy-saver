@@ -288,7 +288,7 @@ python manage.py runserver 8001
 
 ## License
 
-[Your License Here]
+[NAYZAK]
 
 ## Support
 
